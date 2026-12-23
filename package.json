@@ -15,7 +15,8 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc"
+    "build": "tsc",
+    "test": "npm run build && node --test test/server.test.mjs"
   },
   "keywords": [
     "mcp",
