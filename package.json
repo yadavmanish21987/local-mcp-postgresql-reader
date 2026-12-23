@@ -1,6 +1,6 @@
 {
   "name": "local-mcp-postgresql-reader",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "An MCP server that allows AI to run SELECT queries on local PostgreSQL databases.",
   "main": "dist/index.js",
   "type": "module",
