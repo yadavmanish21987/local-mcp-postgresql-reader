@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import pg from "pg";
+import { z } from "zod";
 
 const { Pool } = pg;
 
@@ -246,40 +246,30 @@ function validateReadOnlyQuery(sqlQuery: string): string | null {
 }
 
 // 2. Initialize the MCP Server
-const server = new Server(
-  { name: "local-mcp-postgresql-reader", version: "1.0.0" },
-  { capabilities: { tools: {} } }
-);
-
-// 3. Describe the tool to the AI
-server.setRequestHandler(ListToolsRequestSchema, async () => {
-  return {
-    tools: [
-      {
-        name: "run_select_query",
-        description:
-          "Executes a SELECT query on the local PostgreSQL database to read data or inspect schemas. Only read-only SELECT queries are permitted.",
-        inputSchema: {
-          type: "object",
-          properties: {
-            query: {
-              type: "string",
-              description: "The raw SQL SELECT query to execute."
-            }
-          },
-          required: ["query"]
-        }
-      }
-    ]
-  };
+const server = new McpServer({
+  name: "local-mcp-postgresql-reader",
+  version: "1.0.0"
 });
 
-// 4. Handle the query execution
-server.setRequestHandler(CallToolRequestSchema, async (request) => {
-  if (request.params.name === "run_select_query") {
-    const sqlQuery = request.params.arguments?.query;
-
-    if (typeof sqlQuery !== "string" || !sqlQuery.trim()) {
+// 3. Register the read-only query tool
+server.registerTool(
+  "run_select_query",
+  {
+    title: "Run SELECT Query",
+    description:
+      "Executes a SELECT query on the local PostgreSQL database to read data or inspect schemas. Only read-only SELECT queries are permitted.",
+    inputSchema: {
+      query: z.string().describe("The raw SQL SELECT query to execute.")
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
+  },
+  async ({ query: sqlQuery }) => {
+    if (!sqlQuery.trim()) {
       return {
         isError: true,
         content: [{ type: "text", text: "Error: A SQL query must be provided." }]
@@ -330,11 +320,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       client.release();
     }
   }
+);
 
-  throw new Error("Tool not found");
-});
-
-// 5. Start the server using stdio transport
+// 4. Start the server using stdio transport
 async function run() {
   if (!process.env.DB_USER || !process.env.DB_NAME) {
     console.error("Missing required environment variables. Please provide DB_USER and DB_NAME.");
